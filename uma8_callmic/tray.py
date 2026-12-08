@@ -285,3 +285,9 @@ class TrayApp:
         self.tracked = None
         for dlg in self.dialogs.values():
             dlg.close()
+        # Tray beenden heißt: auch die Filterkette anhalten (stop, kein disable – der Autostart bleibt,
+        # beim nächsten Login kommen Dienst und Tray wieder). Fehler nur protokollieren, nie beim Beenden werfen.
+        try:
+            pwctl.service("stop")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log.warning("Dienst %s beim Beenden nicht gestoppt: %s", K.SERVICE, e)

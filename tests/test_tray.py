@@ -49,7 +49,8 @@ def qapp():
 
 @pytest.fixture
 def env(qapp, tmp_path, monkeypatch):
-    state = {"in_use": False, "params": [], "captures": [], "autostart": [], "enable": [], "enabled": False}
+    state = {"in_use": False, "params": [], "captures": [], "autostart": [], "enable": [], "enabled": False,
+             "service": []}
     monkeypatch.setattr(K, "CONFIG_FILE", tmp_path / "config.toml")
     monkeypatch.setattr(K, "AUTOSTART_FILE", tmp_path / "autostart.desktop")
     monkeypatch.setattr(K, "dfn_plugin", lambda: Path(__file__))
@@ -60,6 +61,7 @@ def env(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(pwctl, "sync_autostart", lambda enabled: state["autostart"].append(enabled) or False)
     monkeypatch.setattr(pwctl, "ensure_service_enabled", lambda: state["enable"].append(1) or state["enabled"])
     monkeypatch.setattr(pwctl, "restart_chain", lambda: None)
+    monkeypatch.setattr(pwctl, "service", lambda action: state["service"].append(action))
     monkeypatch.setattr(pwctl, "service_active", lambda: True)
     monkeypatch.setattr(pwctl, "raw_source", lambda: K.RAW_DEVICE)
     monkeypatch.setattr(pwctl, "dump", lambda: graph(state["in_use"]))
@@ -108,6 +110,16 @@ def test_tracking_runs_only_while_mic_in_use(env):
     assert len(env["captures"]) == 2 and app.tracker.current == 123.0
     app.apply_options({"direction_mode": "calibrated"})
     assert env["captures"][1].closed and app.tracked is None and len(env["captures"]) == 2
+
+
+def test_quit_stops_chain(env):
+    """Tray beenden (shutdown) stoppt die Filterkette, lässt den Autostart aber bestehen."""
+    app = env["start"](Config(geometry_checked=True))
+    assert env["service"] == []            # läuft ungestört, solange das Tray offen ist
+    app.timer.stop()
+    app.shutdown()
+    assert env["service"] == ["stop"]      # nur gestoppt (pwctl.service kennt kein disable) – Autostart bleibt
+    env.pop("app")                         # Teardown soll nicht erneut herunterfahren
 
 
 def test_failed_pw_dump_keeps_tracking_state(env, monkeypatch):
